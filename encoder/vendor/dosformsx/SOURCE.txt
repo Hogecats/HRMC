@@ -1,0 +1,14 @@
+Pseudo DOS for MSX / 似非DOS for MSX — Gaku
+https://github.com/tablacus/dosformsx
+MIT License (LICENSE). COMMAND.COM derives from LSX-Dodgers:
+https://github.com/tablacus/LSX-Dodgers
+MIT License (LSX-LICENSE).
+
+boot-sector.bin: first 512 bytes of upstream disk/dos2formsx.dsk, unmodified.
+DOS.SYS and COMMAND.COM: upstream main binaries, checked against files in disk/dos2formsx.dsk.
+Upstream disk SHA-256: 4cd203149cba7d8cd0443b1e4c1707fc31c0ea23b795e4fc9e7f5daa897b67fd
+boot-sector.bin SHA-256: 249408503c3a825d60d461fba90f68417b1e02782ecbf67906b5faa70d6a4d6b
+DOS.SYS SHA-256: 2707119b4594a5b0530d813809b3c97a5f0e9fbb45d3baef6d906b001893c784
+COMMAND.COM SHA-256: 7960d03fe47213af3bf91e0626c841fd1eb0184e24710d73d79b865e83e84e2c
+LICENSE SHA-256: a5656d6364c84476a6a95ebc98f4c26801ae56a81419a3f59ab43af1e373c351
+LSX-LICENSE SHA-256: e4d7b5b935fe03c91eb20b08cceabed49ec44c6f40da3049c9ef9a6cf9c0bd3b
