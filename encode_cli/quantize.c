@@ -68,16 +68,18 @@ static int squared_distance(const Quantizer *q, const uint8_t *pixel,
 static void build_distances(Quantizer *q, int y, const HrmcOptions *options)
 {
     int remaining = q->height - y;
-    int pairs = options->window / 2;
-    int rows = options->independent ? 1 : (remaining < 2 ? remaining : 2);
+    int group = (options->format & 1) ? 2 : 1;
+    bool independent = group == 2 && options->independent;
+    int pairs = options->window / group;
+    int rows = independent ? 1 : (remaining < group ? remaining : group);
 
-    if (!options->independent && options->lookahead && options->window > 2) {
+    if (!independent && options->lookahead && options->window > group) {
         rows = remaining < options->window ? remaining : options->window;
     }
 
     q->samples = rows * q->width;
     for (int dy = 0; dy < rows; ++dy) {
-        int pair = dy / 2;
+        int pair = dy / group;
         int weight = pair == 0 ? 100
             : (options->lookahead * (pairs - pair) + (pairs - 1) / 2)
               / (pairs - 1);
@@ -245,8 +247,8 @@ static void render_row(Quantizer *q, HrmcQuantized *out, int y,
                        const int palette[PALETTE_SIZE], int spare,
                        const HrmcOptions *options)
 {
-    int field = y & 1;
-    int line = y / 2;
+    int field = (options->format & 1) ? (y & 1) : 0;
+    int line = (options->format & 1) ? y / 2 : y;
     uint8_t *output = out->pixels[field] + line * out->stride;
     const uint8_t *input = source_row(q, y);
 
@@ -328,6 +330,8 @@ HrmcStatus hrmc_quantize(const uint8_t *rgb, int width, int height,
     q->height = height;
     initialize_colors(q);
 
+    out->format = options->format;
+    bool interlaced = (options->format & 1) != 0;
     out->width = width;
     out->height = height;
     out->stride = (width + 1) / 2;
@@ -336,7 +340,7 @@ HrmcStatus hrmc_quantize(const uint8_t *rgb, int width, int height,
     /* Use the shorter field to determine the common update count.
      * With odd height the longer field has one extra fixed bottom row.
      * <=16 field rows need no mid-field palette writes at all. */
-    out->update_count = height / 2 - 2 * PALETTE_GUARD;
+    out->update_count = height / (interlaced ? 2 : 1) - 2 * PALETTE_GUARD;
     if (out->update_count < 0) {
         out->update_count = 0;
     }
@@ -345,8 +349,8 @@ HrmcStatus hrmc_quantize(const uint8_t *rgb, int width, int height,
     int spare[2] = {15, 15};
 
     for (int y = 0; y < height; ++y) {
-        int field = y & 1;
-        int line = y / 2;
+        int field = interlaced ? (y & 1) : 0;
+        int line = interlaced ? y / 2 : y;
 
         /* Joint mode searches once per pair and mirrors its result. */
         if (options->independent || field == 0) {
@@ -357,7 +361,7 @@ HrmcStatus hrmc_quantize(const uint8_t *rgb, int width, int height,
                     encode_color(out->initial[field] + 2 * slot,
                                  palette[field][slot]);
                 }
-                if (!options->independent) {
+                if (interlaced && !options->independent) {
                     memcpy(out->initial[1], out->initial[0],
                            sizeof out->initial[0]);
                 }
@@ -377,12 +381,12 @@ HrmcStatus hrmc_quantize(const uint8_t *rgb, int width, int height,
                 update[0] = (uint8_t)old_spare;
                 encode_color(update + 1, palette[field][old_spare]);
 
-                if (!options->independent) {
+                if (interlaced && !options->independent) {
                     memcpy(out->updates[1][record], update, 3);
                 }
             }
 
-            if (!options->independent) {
+            if (interlaced && !options->independent) {
                 memcpy(palette[1], palette[0], sizeof palette[0]);
                 spare[1] = spare[0];
             }

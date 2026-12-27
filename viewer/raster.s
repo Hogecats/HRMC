@@ -1,7 +1,7 @@
         .module raster
         .globl  _raster_show, _reset_palette, _loading_palette, _palette_tables
         .globl  _nav_enabled, _nav_lock, _poll_keys
-        .globl  _hud_scroll, _hud_lock, _hud_forced
+        .globl  _hud_scroll, _hud_lock, _hud_forced, _hud_y, _interlaced
         .globl  _palette_first, _palette_count
         .area   _CODE
 
@@ -16,8 +16,8 @@ RG23SAV  = 0xfff6
 TABLE_SIZE = 665
 
 ; uint8_t raster_show(void) : A=1 PREV, 2 NEXT, 3 QUIT
-; 128K VRAM SCREEN 7, 212 lines, IL=1, EO=1.
-; R#2=3Fh: VDP selects page 0/1 automatically. S#2.EO selects palette only.
+; 128K VRAM SCREEN 5/7, 212 lines, progressive or interlaced.
+; IL: R#2=3Fh, VDP alternates pages 0/1. P: R#2=1Fh, page 0 only.
 ; Each update is {index, RB, G}: slot unused by the CURRENT line.
 ; R#19/FH (IE1=1 during raster loop) selects each scanline; VR/EO sync the field.
 ; No cycle-count synchronization.
@@ -67,10 +67,14 @@ wait_vblank:
 ; S#2.EO=0 -> first/even field: page 0, table 0.
 ; S#2.EO=1 -> second/odd field: page 1, table 1.
 ; R#2 and R#9 remain fixed in automatic interlace mode.
+        ld      hl,#_palette_tables
+        ld      a,(#_interlaced)
+        or      a
+        jr      z,even_palette
         ld      a,d
         xor     #2
-        ld      hl,#_palette_tables
         jr      nz,odd_palette
+even_palette:
         ld      a,(#_palette_first)
         jr      palette_selected
 odd_palette:
@@ -82,7 +86,7 @@ palette_selected:
 ; R#23 is the first VRAM line displayed. Keep its value in C.
         ld      a,(#_hud_forced)
         or      a
-        ld      a,#248
+        ld      a,(#_hud_y)
         jr      nz,select_scroll
         ld      a,(#_hud_scroll)
 select_scroll:
@@ -115,16 +119,12 @@ initial_palette_out:
 
 ; Header range is in VRAM field coordinates (line of write, not FH compare).
 ; Clip records falling below
-; the visible image when R#23=248 (8-line HUD).
+; the visible image when R#23=248 or 240 (8/16-line HUD).
         ld      a,(#_palette_count)
         or      a
         jp      z,initial_active
         ld      a,c
-        or      a
-        ld      a,#211
-        jr      z,visible_end
-        ld      a,#203
-visible_end:
+        add     a,#211          ; 0, 248 or 240 -> 211, 203 or 195
         sub     d
         jp      z,initial_active
         jp      c,initial_active
@@ -291,8 +291,10 @@ hud_key_down:
         ld      (#_hud_scroll),a
         jr      keys_move
 hud_toggle:
+        ld      a,(#_hud_y)
+        ld      c,a
         ld      a,(#_hud_scroll)
-        xor     #248
+        xor     c
         ld      (#_hud_scroll),a
 keys_move:
         ld      a,(#_nav_enabled)

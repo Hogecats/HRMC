@@ -56,6 +56,26 @@ int main(void)
                           &options, &a) == HRMC_INVALID_ARGUMENT);
     assert(!a.data && !a.size);
 
+    /* Same 17-byte header in all four modes. Non-interlaced mode uses
+     * one palette and one contiguous raster stream. */
+    static const uint8_t formats[] = {0x50, 0x51, 0x70, 0x71};
+    for (unsigned i = 0; i < sizeof formats; ++i) {
+        options = hrmc_default_options();
+        options.format = formats[i];
+        options.raw = true;
+        unsigned fields = (formats[i] & 1) ? 2 : 1;
+        assert(hrmc_max_width(formats[i]) == (i < 2 ? 256 : 512));
+        assert(hrmc_max_height(formats[i]) == (fields == 2 ? 424 : 212));
+        assert(hrmc_encode_rgb(&tight[0][0], WIDTH, HEIGHT, WIDTH * 3,
+                              &options, &a) == HRMC_OK);
+        unsigned n = HEIGHT / fields - 16;
+        assert(a.data[14] == formats[i] && a.data[16] == n);
+        assert(a.size == 17 + fields * (32 + 3*n) + a.raw_pixels);
+        assert(get16(a.data + 8) + get16(a.data + 10) == a.raw_pixels);
+        if (fields == 1) assert(get16(a.data + 10) == 0);
+        hrmc_buffer_free(&a);
+    }
+
     puts("HRMC core API checks passed.");
     return 0;
 }

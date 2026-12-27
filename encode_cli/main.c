@@ -18,7 +18,7 @@ typedef struct {
  * Preserve the existing CLI crop policy: keep the top-left 512x424.
  * The original row stride is passed to the core, so no second copy is
  * necessary for cropping. There is no resampling. */
-static bool load_png(const char *name, Image *out)
+static bool load_png(const char *name, Image *out, uint8_t format)
 {
     png_image png = {0};
     png.version = PNG_IMAGE_VERSION;
@@ -53,11 +53,12 @@ static bool load_png(const char *name, Image *out)
         return false;
     }
 
+    unsigned maxw = hrmc_max_width(format), maxh = hrmc_max_height(format);
     *out = (Image) {
         .pixels = rgb,
         .row_stride = row_stride,
-        .width = png.width > HRMC_MAX_WIDTH ? HRMC_MAX_WIDTH : (int)png.width,
-        .height = png.height > HRMC_MAX_HEIGHT ? HRMC_MAX_HEIGHT : (int)png.height
+        .width = png.width > maxw ? (int)maxw : (int)png.width,
+        .height = png.height > maxh ? (int)maxh : (int)png.height
     };
     png_image_free(&png);
     return true;
@@ -83,8 +84,10 @@ static bool save_file(const char *name, const HrmcBuffer *buffer)
 static void usage(const char *name)
 {
     fprintf(stderr,
-        "HRMC Encoder Ver.0.1 - High Resolution & Multi-Color\n"
+        "HRMC Encoder Ver.0.2 - High Resolution & Multi-Color\n"
         "Usage: %s input.png output.hmc [options]\n"
+        "  --screen=5|7           Screen mode (default 7)\n"
+        "  --interlace=on|off     Interlace (default on)\n"
         "  --raw                  Disable compression\n"
         "  --no-dither            Disable Floyd-Steinberg diffusion\n"
         "  --independent          Separate even/odd palettes\n"
@@ -92,7 +95,7 @@ static void usage(const char *name)
         "  --window=2..16         Search rows, even (default 8)\n"
         "  --change-penalty=0..100  Minimum improvement %% (default 2)\n"
         "  --error-limit=0..255   RGB error limit (default 18; 0 unlimited)\n"
-        "Input is cropped to at most 512x424; no resizing or preview.\n",
+        "Input is cropped to the selected mode; no resizing or preview.\n",
         name);
 }
 
@@ -111,7 +114,15 @@ static bool parse_options(int argc, char **argv, HrmcOptions *options)
 {
     for (int i = 3; i < argc; ++i) {
         const char *arg = argv[i];
-        if (!strcmp(arg, "--raw")) {
+        if (!strcmp(arg, "--screen=5")) {
+            options->format = 0x50 | (options->format & 1);
+        } else if (!strcmp(arg, "--screen=7")) {
+            options->format = 0x70 | (options->format & 1);
+        } else if (!strcmp(arg, "--interlace=off")) {
+            options->format &= 0xfe;
+        } else if (!strcmp(arg, "--interlace=on")) {
+            options->format |= 1;
+        } else if (!strcmp(arg, "--raw")) {
             options->raw = true;
         } else if (!strcmp(arg, "--no-dither")) {
             options->dither = false;
@@ -154,7 +165,7 @@ int main(int argc, char **argv)
     }
 
     Image image;
-    if (!load_png(argv[1], &image)) {
+    if (!load_png(argv[1], &image, options.format)) {
         return 1;
     }
 

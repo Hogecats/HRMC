@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>はらみこ 説明書 | HRMC Ver.0.1</title>
+<title>はらみこ 説明書 | HRMC Ver.0.2</title>
 <style>
 :root{color-scheme:dark;--bg:#111519;--panel:#1c2229;--border:#343e49;--fg:#e5e9ed;--muted:#a4afba;--accent:#78d6bc}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.8 system-ui,sans-serif}
@@ -110,7 +110,7 @@ small,.muted{color:var(--muted)}footer{margin-top:42px;border-top:1px solid var(
   <div class="project-heading">
     <div class="project-title">
       <h1>はらみこ 説明書</h1>
-      <div class="project-subtitle">HRMC Manual <span class="project-version">Ver.0.1</span></div>
+      <div class="project-subtitle">HRMC Manual <span class="project-version">Ver.0.2</span></div>
     </div>
     <div class="project-spec">
       <strong>High Resolution &amp; Multi-Color</strong>
@@ -118,13 +118,14 @@ small,.muted{color:var(--muted)}footer{margin-top:42px;border-top:1px solid var(
     </div>
   </div>
   <div class="project-summary">
-    <p class="project-intro">はらみこ（HRMC）は、MSX2以降のSCREEN 7を利用した512×424画素の高解像度・多色静止画ビューアです。走査線ごとにパレットを少しずつ変えることで、画面全体で通常の16色より多くの色を表現します。</p>
+    <p class="project-intro">はらみこ（HRMC）は、MSX2以降のSCREEN 5/7を利用した最大512×424画素の高解像度・多色静止画ビューアです。走査線ごとにパレットを少しずつ変えることで、画面全体で通常の16色より多くの色を表現します。</p>
     <p class="project-author">連絡先：ほげきゃっつ（<a href="https://x.com/hogecats2" target="_blank" rel="noopener noreferrer">X: @hogecats2</a>）</p>
   </div>
 </header>
 <section id="quickstart" class="quickstart">
 <h2>画像をまとめて、MSXで見よう！</h2>
 <p class="intro">複数の画像から、ビューア入りの起動ディスクを作れます。まずは設定を変えずに試してみましょう。</p>
+<p>エンコーダーは <code>hrmc_encode.html</code> 単体をローカルにコピーして、ブラウザーで開くだけでも動作します。インターネット接続やWebサーバーは不要です。説明書もローカルで開く場合は <code>hrmc_manual.html</code> を同じフォルダに置いてください。</p>
 <ol class="steps">
 <li><div><h3>画像をまとめてドロップ</h3><p><a href="hrmc_encode.html" target="_blank" rel="noopener noreferrer">エンコーダーを開き</a>、PNG・JPEGなどの画像をまとめてドラッグ＆ドロップ。自動で連番モードになります。</p></div></li>
 <li><div><h3>一括変換</h3><p>必要なら一覧の順番やベース名を変更し、<span class="action">一括変換</span> を押します。すべての変換が終わるまで待ちます。</p></div></li>
@@ -142,7 +143,7 @@ small,.muted{color:var(--muted)}footer{margin-top:42px;border-top:1px solid var(
 <details class="advanced-topic" id="single"><summary>1枚だけ変換する・プレビューを比較する</summary><div class="topic-body"><p>エンコーダーはWebブラウザーで動作し、画像は外部へアップロードされません。</p>
 <p>画像1枚をドロップすると自動で変換します。画像ファイルだけなら <strong>Download .HMC</strong>、起動ディスクなら <strong>Download DSK</strong> を押します。1枚でも連番にしたいときは「1枚追加時も連番モード」をONにします。</p><h3>拡大・比較プレビュー</h3>
 <p>各プレビューの「拡大」で別画面を開き、原寸・2倍・3倍・4倍・画面フィットを選択できます。「切り替え」または <kbd>Space</kbd> で同じ倍率・スクロール位置のままHRMCとSCREEN 8を比較します。ポップアップが許可されていない場合はページ内のダイアログで開きます。</p>
-<p>プレビューは512×424の画素配列です。SCREEN 8は実際の横256画素を2倍にして比較します。画素比補正を使った画像はPC上では横方向に縮んで見える場合がありますが、NTSC向けのMSX画素比に合わせるためのものです。色数はRGB値の種類数で、画面の余白・奇数幅の追加パディング・情報欄は含みません。</p></div></details>
+<p>プレビューは全モードを512×424の画面に表示します。SCREEN 5は横2倍、非インターレースは縦2倍、SCREEN 8は横2倍で比較します。画素比補正時も従来と同様にMSXの表示比とは多少異なります。色数は余白を除いたRGB値の種類数です。</p></div></details>
 <details class="advanced-topic" id="batch"><summary>連番・一括変換の詳細</summary><div class="topic-body"><ol>
 <li>複数の画像を一度に追加すると、連番モードへ自動で切り替わります。1枚ずつ追加したい場合も「1枚追加時も連番モード」をONにします。</li>
 <li>ファイルを追加すると、追加分は名前の自然順（例：PIC2、PIC10）で並びます。並べ替えはドラッグ、上下ボタン、または「名前順」で行います。</li>
@@ -152,12 +153,20 @@ small,.muted{color:var(--muted)}footer{margin-top:42px;border-top:1px solid var(
 </ol>
 <p>変換中に中止しても完了済みデータは残ります。エラーの画像は飛ばして他を変換します。未完了・エラーによって連番が欠番になることがあります。設定を変更した場合は再変換が必要です。</p>
 <p class="note">連番モードのチェックを外して画像1枚を投入すると、一覧を消去して単体モードへ戻ります。「一覧クリア」で一覧を消去した場合もチェック状態は維持します。</p></div></details>
-<details class="advanced-topic" id="options"><summary>画像サイズ・ディザリング・減色・圧縮設定</summary><div class="topic-body"><div class="table-wrap"><table><thead><tr><th>画像サイズ</th><th>動作</th></tr></thead><tbody>
-<tr><td>リサイズあり<br>（画素比8:7補正）<br><small>初期設定</small></td><td>NTSC向けの画素アスペクト比8:7（約114.3%）を想定し、元画像の横寸法を7/8に補正してから縦横比を保って512×424に収めます。</td></tr>
-<tr><td>リサイズあり<br>（補正なし）</td><td>画素比補正なしで縦横比を維持して512×424以内に収めます。既にMSX画素比を考慮して加工した画像などに。</td></tr>
-<tr><td>リサイズなし<br>（切り出し）</td><td>拡大縮小せず、横512・縦424を超える分は右・下を切り捨てます。</td></tr>
+<details class="advanced-topic" id="options"><summary>画像サイズ・画面モード・ディザリング・減色・圧縮設定</summary><div class="topic-body">
+<div class="table-wrap"><table><thead><tr><th>モード</th><th>最大サイズ</th><th>NTSC画素比（横:縦）</th></tr></thead><tbody>
+<tr><td>SCREEN 7-I（初期設定）</td><td>512×424</td><td>8:7</td></tr>
+<tr><td>SCREEN 7-P</td><td>512×212</td><td>4:7</td></tr>
+<tr><td>SCREEN 5-I</td><td>256×424</td><td>16:7</td></tr>
+<tr><td>SCREEN 5-P</td><td>256×212</td><td>8:7</td></tr>
 </tbody></table></div>
-<p>リサイズありの2モードでは、縦424または横512のどちらかに合うように小さい画像も拡大します。画像は中央に配置され、余白および透過部分は黒になります。奇数幅は右端に黒1画素を加えてバイト境界に合わせます。</p>
+<p>SCREEN 5/7とInterlaceを選択します。Iはインターレース、Pは非インターレース。ビューアはファイルごとに自動切り替えします。</p>
+<div class="table-wrap"><table><thead><tr><th>画像サイズ</th><th>処理</th></tr></thead><tbody>
+<tr><td>リサイズあり（画素比補正・初期設定）</td><td>選択モードの画素比を補正し、表示時に元画像の縦横比に近づけます。</td></tr>
+<tr><td>リサイズあり（補正なし）</td><td>画素数の縦横比を維持して選択モードの最大サイズに収めます。</td></tr>
+<tr><td>リサイズなし（切り出し）</td><td>dot by dot。拡大縮小・画素比補正は行わず、モードの最大サイズを超えた右・下を切り捨てます。</td></tr>
+</tbody></table></div>
+<p>画像は中央に配置され、余白および透過部分は黒になります。</p>
 <h3>ディザリング・減色・圧縮設定</h3>
 <div class="table-wrap"><table><thead><tr><th>設定</th><th>初期値</th><th>調整の目安</th></tr></thead><tbody>
 <tr><td>ディザリング</td><td>ON</td><td>Floyd–Steinberg誤差拡散で中間色を表現します。写真では有効。平坦な色のにじみや粒状感が気になるイラストではOFFも比較してください。</td></tr>
@@ -168,14 +177,14 @@ small,.muted{color:var(--muted)}footer{margin-top:42px;border-top:1px solid var(
 <tr><td>even / odd 独立</td><td>OFF</td><td>OFFでは隣接する2行をひと組として両フィールドのパレットを共通にします。ONではフィールドごとに独立して最適化します。色数を増やせる場合もありますが、フィールド間の色差が目立つ場合があります。</td></tr>
 <tr><td>非圧縮</td><td>OFF</td><td>通常はLZSS圧縮し、小さくならないフィールドは自動で非圧縮にします。ONは常に非圧縮。表示品質は変わりません。</td></tr>
 </tbody></table></div>
-<p>探索窓・先読みは通常の共通パレットモードに作用します。独立モードでは各行単独の探索です。設定変更後は「再変換」または「一括変換」を押してください。</p></div></details>
+<p>探索窓・先読みは通常の共通パレットモードに作用します。インターレース独立モードでは各行単独の探索、非インターレースでは連続する走査線の先読みです。設定変更後は「再変換」または「一括変換」を押してください。</p></div></details>
 <details class="advanced-topic" id="disk"><summary>ディスクイメージの詳細</summary><div class="topic-body"><p>Download DSKは、ビューアと変換済み画像を収録した2DD（720 KiB）の起動ディスクイメージを生成します。起動ディスクにはGaku氏の <a href="https://github.com/tablacus/dosformsx" target="_blank" rel="noopener noreferrer">似非DOS for MSX</a> を使用しています。</p>
 <p>画像が1枚のディスクに収まらない場合は、一覧順に複数ディスクへ分割してZIPで保存します。DSK生成に外部通信は不要です。</p></div></details>
 <details class="advanced-topic" id="viewer"><summary>MSX側の操作・コマンド</summary><div class="topic-body"><p>ディスクが起動するとAUTOEXEC.BATからビューアが自動実行されます。DOSから直接実行する場合は、次のようにファイルを指定します。</p>
 <pre>HRMC IMAGE.HMC
 HRMC A.HMC B.HMC B:C.HMC
 HRMC *.HMC</pre>
-<p>ファイル名はDOS1互換の8.3形式。ドライブ指定とワイルドカード * / ? に対応します。引数ごとに名前順で展開し、最大64パターン・256ファイルを扱います。ディレクトリのパスや引用符は非対応です。</p>
+<p>SCREEN 5では情報欄を2行、SCREEN 7では1行で表示します。ファイル名はDOS1互換の8.3形式。ドライブ指定とワイルドカード * / ? に対応します。引数ごとに名前順で展開し、最大64パターン・256ファイルを扱います。ディレクトリのパスや引用符は非対応です。</p>
 <div class="table-wrap"><table><thead><tr><th>キー</th><th>操作</th></tr></thead><tbody>
 <tr><td><kbd>←</kbd> / <kbd>BS</kbd></td><td>前の画像</td></tr>
 <tr><td><kbd>→</kbd> / <kbd>Space</kbd></td><td>次の画像</td></tr>
@@ -191,7 +200,7 @@ HRMC *.HMC</pre>
 <tr><td>変換に時間がかかる</td><td>大きな画像や探索窓の大きな設定では時間がかかります。探索窓を小さくするか、一括並列数をPCの性能に合わせて調整してください。</td></tr>
 <tr><td>水平の縞や粒状感</td><td>変更ペナルティや探索窓、ディザリング、誤差上限を調整し、プレビューで比較してください。</td></tr>
 <tr><td>縦横比が違う</td><td>画像サイズの画素比補正あり／なしを比較します。PC上のプレビューとMSXの実際の表示比は一致しない場合があります。</td></tr>
-<tr><td>BAD HEADER</td><td>現行HRMC形式（フォーマット0x71）のファイルか確認してください。旧形式は現行エンコーダーで再変換してください。</td></tr>
+<tr><td>BAD HEADER</td><td>HRMC形式（HMC1、フォーマット0x50/51/70/71）のファイルか確認してください。旧形式は現行エンコーダーで再変換してください。</td></tr>
 <tr><td>OPEN / READ ERROR</td><td>ファイル名、ドライブ、ファイルのコピー状態を確認します。</td></tr>
 <tr><td>BAD PALETTE</td><td>ファイルの破損またはパレットデータの不整合が考えられます。再変換・再転送してください。</td></tr>
 </tbody></table></div></div></details>

@@ -1,4 +1,4 @@
-/* HRMC - MSX-DOS 1/2 SCREEN 7 raster-palette viewer. SDCC 4.5, __sdcccall(1). */
+/* HRMC - MSX-DOS 1/2 SCREEN 5/7 raster-palette viewer. SDCC 4.5, __sdcccall(1). */
 #include <stdint.h>
 #include <string.h>
 #include "lzsc_decode_ram.h"
@@ -17,8 +17,6 @@
 #define SCRMOD U8ADDR(0xFCAF)
 
 #define BLOCK_BYTES 8192u
-#define HUD_LINES 8u
-#define HUD_Y 248u
 #define TABLE_SIZE 665u
 #define HEADER_BYTES 17u
 #define MAX_PATTERNS 64u
@@ -56,7 +54,10 @@ static uint8_t patterns[MAX_PATTERNS][12];
 static uint8_t files[MAX_FILES][12];
 /* Shared with raster.s. A held navigation key cannot repeat across reloads. */
 uint8_t nav_enabled,nav_lock;
-uint8_t hud_scroll,hud_lock,hud_forced;
+uint8_t hud_scroll,hud_lock,hud_forced,hud_y;
+uint8_t interlaced;
+static uint8_t screen_mode,fields,video_standard;
+static uint16_t page_stride;
 static uint8_t have_image;
 static uint16_t font_base;
 static uint8_t load_action;
@@ -218,8 +219,8 @@ static void rewind_file(void)
 
 static uint8_t open_picture(uint16_t index)
 {
-    uint8_t i,f,start,err=ERR_SIZE;
-    uint16_t w,h,y,local,raw;
+    uint8_t i,f,start,format,il,nfields,new_mode,err=ERR_SIZE;
+    uint16_t w,h,y,local,raw,pitch,maxh;
     uint32_t length;
     for(i=0;i<37;i++)fcb[i]=0;
     for(i=0;i<12;i++)fcb[i]=files[index][i];
@@ -229,26 +230,41 @@ static uint8_t open_picture(uint16_t index)
     if(length<HEADER_BYTES)goto fail;
     bdos(0x1A,diskbuf);
     if(bdos_read_block(HEADER_BYTES,fcb)!=HEADER_BYTES){err=ERR_READ;goto fail;}
-    if(diskbuf[0]!='H' || diskbuf[1]!='M' || diskbuf[2]!='C' || diskbuf[3]!='1' || diskbuf[14]!=0x71)goto fail;
+    if(diskbuf[0]!='H' || diskbuf[1]!='M' || diskbuf[2]!='C' || diskbuf[3]!='1')goto fail;
+    format=diskbuf[14];
+    if(format!=0x50 && format!=0x51 && format!=0x70 && format!=0x71)goto fail;
+    il=format&1;
+    nfields=il?2:1;
+    new_mode=format>>4;
+    pitch=new_mode==5?128:256;
+    maxh=il?424:212;
     w=get16(diskbuf+4);h=get16(diskbuf+6);
     image_colors=get16(diskbuf+12);
     start=diskbuf[15];palette_count=diskbuf[16];
     if(start>=212 || palette_count>211)goto fail;
-    if(!w || w>512 || !h || h>424 || !image_colors || image_colors>512)goto fail;
+    if(!w || w>pitch*2 || !h || h>maxh || !image_colors || image_colors>512)goto fail;
     stride=(w+1)/2;
-    xbyte=(256-stride)/2;
-    y=(424-h)/2;
-    for(f=0;f<2;f++){
-        local=f^(y&1);
-        field_lines[f]=(h+1-local)/2;
-        field_top[f]=(y+local)/2;
+    xbyte=(pitch-stride)/2;
+    y=(maxh-h)/2;
+    stored[1]=0;
+    if(!il && get16(diskbuf+10))goto fail;
+    for(f=0;f<nfields;f++){
+        local=il?(f^(y&1)):0;
+        field_lines[f]=il?(h+1-local)/2:h;
+        field_top[f]=il?(y+local)/2:y;
         if(palette_count && ((uint16_t)start+palette_count>=field_lines[f] || !(field_top[f]+start)))goto fail;
         palette_first[f]=(uint8_t)(field_top[f]+start);
         raw=stride*field_lines[f];
         stored[f]=get16(diskbuf+8+2*f);
         if(stored[f]>raw || (!stored[f] && raw))goto fail;
     }
-    if(length>(uint32_t)(HEADER_BYTES+2u*(32u+3u*palette_count))+stored[0]+stored[1])goto fail;
+    if(length>(uint32_t)(HEADER_BYTES+(uint16_t)nfields*(32u+3u*palette_count))+stored[0]+stored[1])goto fail;
+    screen_mode=new_mode;
+    interlaced=il;
+    fields=nfields;
+    page_stride=pitch;
+    hud_y=screen_mode==5?240:248;
+    if(hud_scroll)hud_scroll=hud_y;
     bdos(0x1A,(void *)0x0080);
     return 0;
 fail:
@@ -265,7 +281,7 @@ static void clear_lines(uint16_t first,uint16_t count)
     uint16_t n;
     while(count){
         n=count>16?16:count;
-        bios_vram_copy(decodebuf,first*256,n*256);
+        bios_vram_copy(decodebuf,first*page_stride,n*page_stride);
         first+=n;count-=n;
     }
 }
@@ -273,9 +289,9 @@ static void clear_lines(uint16_t first,uint16_t count)
 static void begin_field(uint8_t f)
 {
     ACPAGE=f;
-    vram_off=field_top[f]*256;
+    vram_off=field_top[f]*page_stride;
     row_pos=0;
-    if(stride!=256)memset(linebuf,0,sizeof linebuf);
+    if(stride!=page_stride)memset(linebuf,0,sizeof linebuf);
 }
 
 /* Decode chunks do not necessarily end on row boundaries.
@@ -283,7 +299,7 @@ static void begin_field(uint8_t f)
 static void emit_pixels(const uint8_t *p,uint16_t n)
 {
     uint16_t take;
-    if(stride==256){
+    if(stride==page_stride){
         bios_vram_copy(p,vram_off,n);
         have_image=1;
         vram_off+=n;
@@ -295,9 +311,9 @@ static void emit_pixels(const uint8_t *p,uint16_t n)
         memcpy(linebuf+xbyte+row_pos,p,take);
         row_pos+=take;p+=take;n-=take;
         if(row_pos==stride){
-            bios_vram_copy(linebuf,vram_off,256);
+            bios_vram_copy(linebuf,vram_off,page_stride);
             have_image=1;
-            vram_off+=256;row_pos=0;
+            vram_off+=page_stride;row_pos=0;
         }
     }
 }
@@ -372,7 +388,7 @@ static uint8_t tables_valid(void)
 {
     uint8_t f;
     uint16_t i;
-    for(f=0;f<2;f++){
+    for(f=0;f<fields;f++){
         if(palette_count && palette_tables[f][32]!=15)return 0; /* first-line spare is always 15 */
         for(i=0;i<32;i+=2)
             if((palette_tables[f][i]&0x88) ||
@@ -402,8 +418,9 @@ static void draw_hud(uint16_t index,uint8_t err,uint8_t loading)
 {
     char text[63],*out=text;
     const uint8_t *name=files[index];
-    const char *state,*help="  </BS:PREV >/SP:NEXT RET:INFO Q:QUIT";
-    uint8_t i,n,f,row,bits,bit;
+    const char *state,*help=screen_mode==5?"</BS:PREV >/SP:NEXT RET Q:QUIT":"  </BS:PREV >/SP:NEXT RET:INFO Q:QUIT";
+    uint8_t i,n,f,row,bits,bit,cap=screen_mode==5?30:62;
+    uint8_t hud_lines=256-hud_y;
     uint16_t g,j,x;
     if(name[0]){*out++='A'+name[0]-1;*out++=':';}
     for(i=1;i<9 && name[i]!=' ';i++)*out++=name[i];
@@ -419,7 +436,7 @@ static void draw_hud(uint16_t index,uint8_t err,uint8_t loading)
     case ERR_TABLE: state="BAD PALETTE";break;
     default: state=loading?"LOADING":"";break;
     }
-    while(*state && out<text+62)*out++=*state++;
+    while(*state && out<text+cap)*out++=*state++;
     if(!err && !loading){
         /* Header count (1..512), no VRAM scan or printf. */
         uint16_t value=image_colors;
@@ -427,17 +444,20 @@ static void draw_hud(uint16_t index,uint8_t err,uint8_t loading)
         if(value>=10)*out++='0'+(value/10)%10;
         *out++='0'+value%10;
         state=" COLORS";
-        while(*state)*out++=*state++;
+        while(*state && out<text+cap)*out++=*state++;
     }
-    while(*help && out<text+62)*out++=*help++;
+    if(screen_mode==5){
+        while(out<text+cap)*out++=' ';
+        while(*help && out<text+2*cap)*out++=*help++;
+    }else while(*help && out<text+cap)*out++=*help++;
     n=(uint8_t)(out-text);
-    memset(decodebuf,0,HUD_LINES*256u);
+    memset(decodebuf,0,(uint16_t)hud_lines*page_stride);
     for(i=0;i<n;i++){
         g=font_base+((uint16_t)(uint8_t)text[i]<<3);
-        x=4+(uint16_t)i*4;
+        x=4+(uint16_t)(i%cap)*4;
         for(row=0;row<8;row++){
             bits=bios_read(g+row);
-            j=(uint16_t)row*256+x;
+            j=((uint16_t)(i/cap)*8+row)*page_stride+x;
             for(bit=0;bit<4;bit++){
                 uint8_t v=0;
                 if(bits&0x80)v=0xf0;
@@ -447,25 +467,39 @@ static void draw_hud(uint16_t index,uint8_t err,uint8_t loading)
             }
         }
     }
-    for(f=0;f<2;f++){
+    for(f=0;f<fields;f++){
         ACPAGE=f;
-        bios_vram_copy(decodebuf,HUD_Y*256u,HUD_LINES*256u);
+        bios_vram_copy(decodebuf,(uint16_t)hud_y*page_stride,(uint16_t)hud_lines*page_stride);
     }
+}
+
+static void set_pages(void)
+{
+    reg(2,interlaced?0x3f:0x1f);
+    reg(9,video_standard|0x80|(interlaced?0x0c:0));
 }
 
 static void begin_loading_preview(uint16_t index)
 {
     uint8_t f;
+    if(SCRMOD!=screen_mode)bios_mode(screen_mode);
+    reg(1,(RG1SAV&0xbf)|0x20);
+    reg(0,RG0SAV&0xcf);
+    reg(7,0);
+    reg(8,(RG8SAV&8)|0x22);
+    reg(13,0);
+    reg(23,0);
+    DPPAGE=0;
+    ACPAGE=0;
     memset(decodebuf,0,4096);
-    for(f=0;f<2;f++){
+    for(f=0;f<fields;f++){
         ACPAGE=f;
         clear_lines(0,212);
     }
     draw_hud(index,0,1);
     loading_palette(gray_palette);
-    reg(2,0x3f);
-    reg(9,RG9SAV|0x04);            /* IL=1, EO=1; automatic page swap */
-    reg(23,HUD_Y);             /* always show the HUD while loading */
+    set_pages();
+    reg(23,hud_y);             /* always show the HUD while loading */
     reg(1,RG1SAV|0x40);
 }
 
@@ -480,9 +514,8 @@ static void stop_preview(void)
 static void prepare_raster(void)
 {
     reg(0,RG0SAV&0xcf);
-    reg(2,0x3f);
-    reg(9,RG9SAV|0x04);
-    reg(23,hud_forced?HUD_Y:hud_scroll);
+    set_pages();
+    reg(23,hud_forced?hud_y:hud_scroll);
     reg(19,0);
     reg(15,0);
     DPPAGE=0;
@@ -506,11 +539,11 @@ static uint8_t load_picture(void)
 {
     uint8_t f;
     load_action=KEY_NONE;
-    for(f=0;f<2;f++)
+    for(f=0;f<fields;f++)
         if(!read_bytes(palette_tables[f],32u+3u*palette_count))
             return load_action?LOAD_CANCELLED:ERR_READ;
     if(!tables_valid())return ERR_TABLE;
-    for(f=0;f<2;f++){
+    for(f=0;f<fields;f++){
         if(load_cancelled())return LOAD_CANCELLED;
         if(!load_field(f))return load_action?LOAD_CANCELLED:ERR_READ;
     }
@@ -527,7 +560,7 @@ void main(void)
 
     num=filenames((const uint8_t *)0x0081,U8ADDR(0x0080));
     if(!num){
-        msg("HRMC Viewer Ver.0.1 - High Resolution & Multi-Color\r\nUsage: HRMC [d:]file.hmc [file2.hmc ...]\r\n$");
+        msg("HRMC Viewer Ver.0.2 - High Resolution & Multi-Color\r\nUsage: HRMC [d:]file.hmc [file2.hmc ...]\r\n$");
         return;
     }
     if(!bios_read(0x002D) || !(MODE&4)){
@@ -547,7 +580,12 @@ void main(void)
     }
     nav_enabled=count>1;
     nav_lock=1;                  /* suppress a key already held at launch */
-    hud_scroll=HUD_Y;
+    screen_mode=7;
+    interlaced=1;
+    fields=2;
+    page_stride=256;
+    hud_y=248;
+    hud_scroll=hud_y;
     hud_lock=1;
     hud_forced=0;
     (void)poll_keys();           /* arm immediately if all nav keys are up */
@@ -564,23 +602,14 @@ void main(void)
     old_acpage=ACPAGE;
     msg("HRMC: Loading image. LEFT/BS: prev, RIGHT/SPACE: next, RET: info, Q: exit.\r\n$");
 
-    bios_mode(7);
-    reg(1,(RG1SAV&0xBF)|0x20);             /* blank while preparing loading preview */
-    reg(0,RG0SAV&0xCF);             /* IE1/IE2 off; keep screen mode */
-    reg(7,0);                       /* border = palette index 0 */
-    reg(8,(RG8SAV&8)|0x22);         /* preserve VR, opaque color 0, sprites off */
-    reg(9,(old_r9&2)|0x88);         /* 212 lines, IL=1; auto page swap enabled by preview */
-    reg(13,0);
-    reg(23,0);
-    DPPAGE=0;
-    ACPAGE=0;
+    video_standard=old_r9&2;
 
     for(;;){
         hud_forced=0;
         have_image=0;
         load_action=KEY_NONE;
-        begin_loading_preview(index);
         err=open_picture(index);
+        begin_loading_preview(index);
         if(!err){
             err=load_picture();
             bdos(0x10,fcb);

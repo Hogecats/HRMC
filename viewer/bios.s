@@ -79,7 +79,7 @@ _bios_vram_copy::
         ex      (sp),hl         ; HL=src, stack=return address
         push    ix
         push    iy
-        ld      ix,#0x005c      ; LDIRVM, ACPAGE selects 64KB page
+        ld      ix,#0x005c      ; LDIRVM, ACPAGE selects mode-specific page
         call    mainrom
         pop     iy
         pop     ix

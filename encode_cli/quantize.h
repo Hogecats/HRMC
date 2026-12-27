@@ -16,6 +16,7 @@ enum {
 };
 
 typedef struct {
+    uint8_t format;
     int width;
     int height;
     int stride;           /* Packed 4bpp bytes per row */

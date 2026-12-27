@@ -14,13 +14,14 @@
  *   08  even field stored size        2 bytes
  *   10  odd field stored size         2 bytes
  *   12  distinct used RGB colors      2 bytes
- *   14  format (0x71)                 1 byte
+ *   14  format (0x50/51/70/71)                 1 byte
  *   15  first write row (relative)    1 byte
  *   16  palette update count N        1 byte
  *   17  even palette                  32 + 3N bytes
  *       odd palette                   32 + 3N bytes
  *       even pixel stream
  *       odd pixel stream
+ * Progressive: omit odd palette and pixels; odd stored size is zero.
  *
  * No C structs are written to the output: padding and host byte order
  * must never affect a reference bitstream.
@@ -36,6 +37,7 @@ static void put16(uint8_t *p, unsigned value)
 HrmcOptions hrmc_default_options(void)
 {
     return (HrmcOptions) {
+        .format = HRMC_FORMAT_SCREEN7_INTERLACE,
         .dither = true,
         .independent = false,
         .raw = false,
@@ -44,6 +46,20 @@ HrmcOptions hrmc_default_options(void)
         .change_penalty = 2,
         .error_limit = 18
     };
+}
+
+int hrmc_max_width(uint8_t format)
+{
+    switch (format) {
+    case 0x50: case 0x51: return 256;
+    case 0x70: case 0x71: return 512;
+    default: return 0;
+    }
+}
+
+int hrmc_max_height(uint8_t format)
+{
+    return hrmc_max_width(format) ? ((format & 1) ? 424 : 212) : 0;
 }
 
 void hrmc_buffer_free(HrmcBuffer *buffer)
@@ -56,7 +72,8 @@ void hrmc_buffer_free(HrmcBuffer *buffer)
 
 static bool valid_options(const HrmcOptions *options)
 {
-    return options->lookahead >= 0 && options->lookahead <= 100
+    return hrmc_max_width(options->format) != 0
+        && options->lookahead >= 0 && options->lookahead <= 100
         && options->window >= 2 && options->window <= MAX_WINDOW
         && !(options->window & 1)
         && options->change_penalty >= 0 && options->change_penalty <= 100
@@ -66,17 +83,18 @@ static bool valid_options(const HrmcOptions *options)
 static HrmcStatus pack_image(const HrmcQuantized *image, bool raw,
                              HrmcBuffer *out)
 {
-    const uint8_t *stored[2];
+    const uint8_t *stored[2] = {NULL, NULL};
     uint8_t *compressed[2] = {NULL, NULL};
-    int raw_size[2], stored_size[2];
+    int raw_size[2] = {0, 0}, stored_size[2] = {0, 0};
+    int fields = (image->format & 1) ? 2 : 1;
 
     /* The viewer centers at y0. If y0 is odd, local even rows are
      * displayed in the odd field and vice versa. Serialize both palettes
      * and pixel streams in display parity order, as the viewer expects. */
-    int y0 = (HRMC_MAX_HEIGHT - image->height) / 2;
-    for (int field = 0; field < 2; ++field) {
-        int local = field ^ (y0 & 1);
-        int rows = (image->height + 1 - local) / 2;
+    int y0 = (hrmc_max_height(image->format) - image->height) / 2;
+    for (int field = 0; field < fields; ++field) {
+        int local = field ^ (fields == 2 ? (y0 & 1) : 0);
+        int rows = fields == 2 ? (image->height + 1 - local) / 2 : image->height;
         raw_size[field] = image->stride * rows;
         stored_size[field] = raw_size[field];
         stored[field] = image->pixels[local];
@@ -97,7 +115,7 @@ static HrmcStatus pack_image(const HrmcQuantized *image, bool raw,
 
     size_t update_bytes = (size_t)image->update_count * 3;
     size_t palette_bytes = 32 + update_bytes;
-    size_t size = HEADER_SIZE + 2 * palette_bytes
+    size_t size = HEADER_SIZE + fields * palette_bytes
                 + stored_size[0] + stored_size[1];
 
     uint8_t *data = malloc(size);
@@ -113,18 +131,18 @@ static HrmcStatus pack_image(const HrmcQuantized *image, bool raw,
     put16(data + 8, stored_size[0]);
     put16(data + 10, stored_size[1]);
     put16(data + 12, image->colors);
-    data[14] = HRMC_FORMAT_SCREEN7_INTERLACE;
+    data[14] = image->format;
     data[15] = (uint8_t)image->update_start;
     data[16] = (uint8_t)image->update_count;
 
     uint8_t *p = data + HEADER_SIZE;
-    for (int field = 0; field < 2; ++field) {
-        int local = field ^ (y0 & 1);
+    for (int field = 0; field < fields; ++field) {
+        int local = field ^ (fields == 2 ? (y0 & 1) : 0);
         memcpy(p, image->initial[local], 32);
         memcpy(p + 32, image->updates[local], update_bytes);
         p += palette_bytes;
     }
-    for (int field = 0; field < 2; ++field) {
+    for (int field = 0; field < fields; ++field) {
         memcpy(p, stored[field], stored_size[field]);
         p += stored_size[field];
         free(compressed[field]);
@@ -161,7 +179,8 @@ HrmcStatus hrmc_encode_rgb(const uint8_t *rgb, int width, int height,
     if (!options) {
         options = &defaults;
     }
-    if (!valid_options(options)) {
+    if (!valid_options(options) || width > hrmc_max_width(options->format) ||
+        height > hrmc_max_height(options->format)) {
         return HRMC_INVALID_ARGUMENT;
     }
 

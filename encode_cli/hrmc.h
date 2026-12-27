@@ -9,14 +9,18 @@
 extern "C" {
 #endif
 
-/* HRMC (magic HMC1) / SCREEN 7 interlaced (format byte 0x71). */
+/* HMC1: SCREEN 5/7, progressive or interlaced. */
 enum {
     HRMC_MAX_WIDTH = 512,
     HRMC_MAX_HEIGHT = 424,
+    HRMC_FORMAT_SCREEN5_PROGRESSIVE = 0x50,
+    HRMC_FORMAT_SCREEN5_INTERLACE = 0x51,
+    HRMC_FORMAT_SCREEN7_PROGRESSIVE = 0x70,
     HRMC_FORMAT_SCREEN7_INTERLACE = 0x71
 };
 
 typedef struct {
+    uint8_t format;       /* One of the four HRMC_FORMAT constants */
     bool dither;          /* Floyd-Steinberg error diffusion */
     bool independent;     /* Separate even/odd palette optimization */
     bool raw;             /* Disable LZSS compression */
@@ -41,13 +45,15 @@ typedef enum {
 } HrmcStatus;
 
 HrmcOptions hrmc_default_options(void);
+int hrmc_max_width(uint8_t format);  /* 0 for unknown format */
+int hrmc_max_height(uint8_t format);
 
 /*
  * Encode a top-down RGB888 image into an in-memory HRMC file.
  *
  * rgb:        interleaved R,G,B bytes; caller retains ownership
  * row_stride: byte distance between successive source rows
- * width:      1..512, height: 1..424 (no resizing or cropping)
+ * width/height: 1..format-specific maximum (no resizing or cropping)
  * options:    NULL selects the defaults
  * output:     receives an owned buffer on success, or an empty buffer on error
  *
